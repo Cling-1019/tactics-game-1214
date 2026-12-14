@@ -1,100 +1,336 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Ember Grid Tactics</title>
-<style>body{margin:0;background:#181226;display:flex;justify-content:center}canvas{background:#2a2140}</style></head>
-<body><canvas id="c" width="960" height="600"></canvas>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Grid Tactics</title>
+<style>
+  body { margin:0; font-family: Georgia, 'Times New Roman', serif; background:#201a26; color:#f0e6d8; }
+  #wrap { display:flex; gap:14px; padding:14px; max-width:1280px; margin:0 auto; box-sizing:border-box; }
+  canvas { border-radius:12px; box-shadow:0 10px 34px rgba(0,0,0,.5); background:#3a4a3a; }
+  #side { width:286px; display:flex; flex-direction:column; gap:12px; }
+  .panel { background:#2e2438; border:1px solid #4c3a5e; border-radius:12px; padding:14px; }
+  h1 { font-size:25px; margin:0 0 4px; color:#ffb36b; }
+  h2 { font-size:15px; margin:0 0 8px; color:#ffb36b; letter-spacing:.05em; }
+  p { margin:4px 0; font-size:14px; line-height:1.45; }
+  button { font:inherit; font-size:16px; padding:10px 16px; border:0; border-radius:9px;
+           background:#e07b39; color:#2a1405; cursor:pointer; width:100%; }
+  button:hover { background:#ee8c4a; }
+  #log { list-style:none; margin:0; padding:0; font-size:13.5px; max-height:260px; overflow:auto; }
+  #log li { padding:4px 0; border-bottom:1px dashed #4c3a5e; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="920" height="640"></canvas>
+  <div id="side">
+    <div class="panel">
+      <h1>Ember Grid Tactics</h1>
+      <p>Command the ember company. Select a unit, move on the lit tiles, then strike an enemy in range. Forest and hills give cover; the river cannot be crossed.</p>
+      <p id="status">Your move, commander.</p>
+    </div>
+    <button id="endturn">End turn</button>
+    <div class="panel">
+      <h2>Selected</h2>
+      <p id="info">No unit selected.</p>
+    </div>
+    <div class="panel">
+      <h2>Battle log</h2>
+      <ul id="log"></ul>
+    </div>
+  </div>
+</div>
 <script>
-const cv=document.getElementById('c'),x=cv.getContext('2d');
-const q=new URLSearchParams(location.search),shot=q.get('shot');
-const COLS=10,ROWS=7,T=64,OX=40,OY=84;
-const TERRAIN={};['3,2','3,3','6,3','6,4'].forEach(k=>TERRAIN[k]='forest');['5,1','5,5'].forEach(k=>TERRAIN[k]='hill');['4,3','5,3'].forEach(k=>TERRAIN[k]='river');
-let units=[],sel=null,turn=1,phase='player',msg='Your turn: click a blue unit, move on highlighted tiles, click a red enemy in range to attack.',over=false;
-function mk(name,side,gx,gy,hp,move,range,dmg,icon){return{name,side,gx,gy,hp,maxhp:hp,move,range,dmg,icon,acted:false}}
-function reset(){units=[
- mk('Knight','blue',1,3,16,3,1,6,'K'),mk('Archer','blue',0,1,10,3,3,4,'A'),mk('Mage','blue',0,5,9,2,3,7,'M'),mk('Scout','blue',1,5,11,4,1,4,'S'),
- mk('Brute','red',8,3,18,2,1,7,'B'),mk('Hexer','red',9,1,9,2,3,6,'H'),mk('Raider','red',9,5,12,4,1,5,'R'),mk('Archer','red',8,1,10,3,3,4,'A')];
- sel=null;turn=1;phase='player';over=false}
-reset();
-if(shot==='play'){sel=units[0];units[4].hp=11;msg='Knight selected — blue tiles are moves, red ring is attack range.'}
-if(shot==='battle'){sel=units[2];units[4].hp=6;units[0].gx=4;units[0].gy=3;units[0].hp=9;turn=3;msg='Turn 3: Mage in range of the Brute. Finish it!'}
-if(shot==='win'){units=units.filter(u=>u.side==='blue');over=true;msg='Victory! The Ember Grid is yours. Click to play again.'}
-const at=(gx,gy)=>units.find(u=>u.gx===gx&&u.gy===gy);
-const dist=(a,b)=>Math.abs(a.gx-b.gx)+Math.abs(a.gy-b.gy);
-function moves(u){const out=[];for(let gy=0;gy<ROWS;gy++)for(let gx=0;gx<COLS;gx++){
- const d=Math.abs(gx-u.gx)+Math.abs(gy-u.gy);if(d>0&&d<=u.move&&!at(gx,gy)&&TERRAIN[gx+','+gy]!=='river')out.push([gx,gy])}return out}
-function draw(){
- x.fillStyle='#241b3a';x.fillRect(0,0,960,600);
- x.fillStyle='#ffd9a0';x.font='bold 30px sans-serif';x.fillText('Ember Grid Tactics',40,44);
- x.font='17px sans-serif';x.fillStyle='#fff';
- x.fillText('Turn '+turn+' · '+(over?'Battle over':phase==='player'?'Your move':'Enemy move')+' · Blue '+units.filter(u=>u.side==='blue').length+' vs Red '+units.filter(u=>u.side==='red').length,560,44);
- // turn order strip
- x.font='13px sans-serif';units.forEach((u,i)=>{x.fillStyle=u.side==='blue'?'#3a86c8':'#c8433a';x.fillRect(40+i*52,54,46,20);
-  x.fillStyle='#fff';x.fillText(u.icon+' '+u.hp,48+i*52,68)});
- for(let gy=0;gy<ROWS;gy++)for(let gx=0;gx<COLS;gx++){
-  const t=TERRAIN[gx+','+gy];x.fillStyle=t==='forest'?'#2f6b3c':t==='hill'?'#8a7a52':t==='river'?'#2b6cb0':((gx+gy)%2?'#4a7c59':'#558a63');
-  x.fillRect(OX+gx*T,OY+gy*T,T-2,T-2);
-  x.font='20px sans-serif';x.fillStyle='rgba(255,255,255,.85)';
-  if(t==='forest')x.fillText('♣',OX+gx*T+22,OY+gy*T+30);
-  if(t==='hill')x.fillText('▲',OX+gx*T+20,OY+gy*T+30);
-  if(t==='river')x.fillText('≈',OX+gx*T+22,OY+gy*T+32);
- }
- if(sel&&phase==='player'&&!over){x.fillStyle='rgba(90,180,255,.55)';
-  for(const[gx,gy]of moves(sel))x.fillRect(OX+gx*T+3,OY+gy*T+3,T-8,T-8);
-  x.strokeStyle='#ffd166';x.lineWidth=3;x.strokeRect(OX+sel.gx*T+2,OY+sel.gy*T+2,T-6,T-6);
-  for(const u of units)if(u.side==='red'&&dist(sel,u)<=sel.range){x.strokeStyle='#ff5964';x.lineWidth=4;
-   x.beginPath();x.arc(OX+u.gx*T+31,OY+u.gy*T+31,27,0,7);x.stroke()}
- }
- for(const u of units){const cx=OX+u.gx*T+31,cy=OY+u.gy*T+31;
-  x.fillStyle=u.acted?'#777':u.side==='blue'?'#2f6fd0':'#d64541';x.beginPath();x.arc(cx,cy,24,0,7);x.fill();
-  x.strokeStyle='#fff';x.lineWidth=2;x.stroke();x.fillStyle='#fff';x.font='bold 20px sans-serif';x.textAlign='center';x.fillText(u.icon,cx,cy+7);x.textAlign='left';
-  x.fillStyle='#222';x.fillRect(cx-24,cy+27,48,7);x.fillStyle=u.hp>u.maxhp/2?'#7fb069':'#e4572e';x.fillRect(cx-24,cy+27,48*u.hp/u.maxhp,7);
-  x.font='11px sans-serif';x.fillStyle='#fff';x.fillText(u.name+' '+u.hp,cx-24,cy-28);
- }
- // side panel: selected unit card + how to play
- x.fillStyle='rgba(10,8,25,.85)';x.fillRect(700,84,240,448);x.fillStyle='#ffd9a0';x.font='bold 18px sans-serif';
- x.fillText(sel?sel.name+' ('+sel.side+')':'No unit selected',716,116);x.font='15px sans-serif';x.fillStyle='#fff';
- if(sel){x.fillText('HP '+sel.hp+'/'+sel.maxhp,716,146);x.fillText('Move '+sel.move+' tiles',716,172);
-  x.fillText('Range '+sel.range+' · Damage '+sel.dmg,716,198);
-  x.fillText(sel.acted?'Already acted this turn':'Ready to act',716,224)}
- x.fillStyle='#ffd9a0';x.font='bold 16px sans-serif';x.fillText('How to win',716,276);x.font='14px sans-serif';x.fillStyle='#fff';
- ['Defeat every red unit.','Forest: cover, -2 damage taken.','Hill: +1 range for archers/mages.','River: impassable.','Each blue unit acts once,','then the enemy answers.'].forEach((s,i)=>x.fillText(s,716,304+i*24));
- x.fillStyle='rgba(0,0,0,.6)';x.fillRect(40,540,900,42);x.fillStyle='#fff';x.font='16px sans-serif';x.fillText(msg,56,567);
- if(over){x.fillStyle='rgba(10,8,25,.55)';x.fillRect(0,0,960,600);x.fillStyle='#ffd9a0';x.font='bold 52px sans-serif';x.textAlign='center';
-  x.fillText(units.some(u=>u.side==='blue')?'VICTORY':'DEFEAT',480,290);x.font='20px sans-serif';x.fillStyle='#fff';
-  x.fillText(msg,480,335);x.textAlign='left'}
+"use strict";
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const params = new URLSearchParams(location.search);
+const shot = params.get('shot');
+let seed = parseInt(params.get('seed') || '7', 10);
+function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+
+const COLS = 11, ROWS = 8, TILE = 76, OX = 42, OY = 74;
+// terrain: . plain  F forest(cover)  H hill(cover+range)  W water(blocked)
+const MAP = [
+  '....F...H..',
+  '.F....W....',
+  '....F.W..F.',
+  '..H...W....',
+  '......W.F..',
+  '.F....W....',
+  '....H.W..H.',
+  '..F........',
+];
+const terrainAt = (x, y) => MAP[y][x];
+
+let nextId = 1;
+function unit(name, side, glyph, x, y, hp, move, range, dmg, init) {
+  return { id: nextId++, name, side, glyph, x, y, hp, maxHp: hp, move, range, dmg, init,
+           moved: false, acted: false };
 }
-function endCheck(){if(!units.some(u=>u.side==='red')){over=true;msg='Victory! The Ember Grid is yours. Click to play again.';return true}
- if(!units.some(u=>u.side==='blue')){over=true;msg='Defeat — the grid falls. Click to try again.';return true}return false}
-function enemyTurn(){phase='enemy';msg='Enemy turn...';draw();
- setTimeout(()=>{for(const u of units.filter(u=>u.side==='red')){
-   const targets=units.filter(t=>t.side==='blue').sort((a,b)=>dist(u,a)-dist(u,b));
-   if(!targets.length)break;let t=targets[0];
-   if(dist(u,t)>u.range){const opts=moves(u).sort((a,b)=>(Math.abs(a[0]-t.gx)+Math.abs(a[1]-t.gy))-(Math.abs(b[0]-t.gx)+Math.abs(b[1]-t.gy)));
-     if(opts.length){u.gx=opts[0][0];u.gy=opts[0][1]}}
-   t=units.filter(t2=>t2.side==='blue').sort((a,b)=>dist(u,a)-dist(u,b))[0];
-   if(t&&dist(u,t)<=u.range){let dmg=u.dmg-(TERRAIN[t.gx+','+t.gy]==='forest'?2:0);t.hp-=Math.max(1,dmg);
-     if(t.hp<=0)units=units.filter(z=>z!==t)}
-   if(endCheck()){draw();return}
+const state = {
+  units: [
+    unit('Knight',  'player', '♞', 1, 6, 26, 3, 1, 9,  14),
+    unit('Archer',  'player', '♜', 0, 4, 17, 3, 3, 7,  18),
+    unit('Mage',    'player', '♝', 1, 2, 15, 2, 3, 11, 11),
+    unit('Scout',   'player', '♟', 2, 7, 19, 4, 1, 7,  21),
+    unit('Brute',   'enemy',  '♞', 9, 1, 30, 3, 1, 10, 9),
+    unit('Hexer',   'enemy',  '♝', 10, 3, 16, 2, 3, 10, 13),
+    unit('Raider',  'enemy',  '♟', 8, 5, 20, 4, 1, 8,  17),
+    unit('Stinger', 'enemy',  '♜', 10, 6, 17, 3, 3, 7,  19),
+    unit('Ogre',    'enemy',  '♜', 9, 7, 34, 2, 1, 12, 6),
+  ],
+  selected: null, reachable: new Map(), turn: 1, over: null, log: [],
+};
+const alive = side => state.units.filter(u => u.side === side && u.hp > 0);
+const unitAt = (x, y) => state.units.find(u => u.hp > 0 && u.x === x && u.y === y);
+const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+// high ground extends a ranged unit's reach by one tile
+const effRange = u => u.range + (u.range > 1 && terrainAt(u.x, u.y) === 'H' ? 1 : 0);
+
+function logLine(s) {
+  state.log.unshift(s);
+  document.getElementById('log').innerHTML =
+    state.log.slice(0, 12).map(l => `<li>${l}</li>`).join('');
+}
+function setStatus(s) { document.getElementById('status').textContent = s; }
+function refreshInfo() {
+  const u = state.selected;
+  document.getElementById('info').textContent = u
+    ? `${u.name} — HP ${u.hp}/${u.maxHp}, move ${u.move}, range ${u.range}, damage ${u.dmg}` +
+      (u.moved && u.acted ? ' (spent)' : '')
+    : 'No unit selected.';
+}
+
+function computeReachable(u) {
+  const seen = new Map([[u.x + ',' + u.y, 0]]);
+  const queue = [[u.x, u.y, 0]];
+  while (queue.length) {
+    const [x, y, d] = queue.shift();
+    if (d === u.move) continue;
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nx = x + dx, ny = y + dy, key = nx + ',' + ny;
+      if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+      if (terrainAt(nx, ny) === 'W') continue;
+      const occ = unitAt(nx, ny);
+      if (occ && occ.side !== u.side) continue;      // cannot pass enemies
+      if (seen.has(key)) continue;
+      seen.set(key, d + 1);
+      queue.push([nx, ny, d + 1]);
+    }
   }
-  units.forEach(u=>{u.acted=false;u.moved=false});turn++;phase='player';sel=null;
-  msg='Turn '+turn+': your move. Click a blue unit.';draw()},650)}
-cv.addEventListener('click',e=>{if(shot)return;if(over){reset();msg='Your turn: click a blue unit.';draw();return}
- if(phase!=='player')return;const r=cv.getBoundingClientRect();
- const gx=Math.floor((e.clientX-r.left-OX)/T),gy=Math.floor((e.clientY-r.top-OY)/T);
- const clicked=at(gx,gy);
- if(sel&&clicked&&clicked.side==='red'&&dist(sel,clicked)<=sel.range&&!sel.acted){
-   let dmg=sel.dmg-(TERRAIN[clicked.gx+','+clicked.gy]==='forest'?2:0);
-   clicked.hp-=Math.max(1,dmg);sel.acted=true;
-   msg=sel.name+' hits '+clicked.name+' for '+Math.max(1,dmg)+'.';
-   if(clicked.hp<=0){units=units.filter(z=>z!==clicked);msg+=' '+clicked.name+' falls!'}
-   sel=null;if(endCheck()){draw();return}
- }else if(sel&&moves(sel).some(m=>m[0]===gx&&m[1]===gy)&&!sel.acted&&!sel.moved){
-   sel.gx=gx;sel.gy=gy;sel.moved=true;
-   msg=sel.name+' moves. Click a red enemy in range to attack, or Space to end the turn.';
-   draw();return;
- }else if(clicked&&clicked.side==='blue'){sel=clicked;msg=clicked.name+' selected — move '+clicked.move+', range '+clicked.range+', damage '+clicked.dmg+'.'}
- if(units.filter(u=>u.side==='blue').every(u=>u.acted))enemyTurn();
- draw()});
-addEventListener('keydown',e=>{if(e.code==='Space'&&phase==='player'&&!over){e.preventDefault();
- units.filter(u=>u.side==='blue').forEach(u=>u.acted=true);sel=null;enemyTurn()}});
+  // cannot stop on an occupied tile
+  for (const key of [...seen.keys()]) {
+    const [x, y] = key.split(',').map(Number);
+    const occ = unitAt(x, y);
+    if (occ && occ !== u) seen.delete(key);
+  }
+  return seen;
+}
+
+function select(u) {
+  state.selected = u;
+  state.reachable = u && !u.moved ? computeReachable(u) : new Map();
+  refreshInfo(); draw();
+}
+
+function checkEnd() {
+  if (!alive('enemy').length) state.over = 'win';
+  else if (!alive('player').length) state.over = 'lose';
+  if (state.over) setStatus(state.over === 'win' ? 'Victory! The ember holds.' : 'Defeat. The grid goes dark.');
+}
+
+function attack(attacker, defender) {
+  const cover = 'FH'.includes(terrainAt(defender.x, defender.y)) ? 3 : 0;
+  const dmg = Math.max(1, attacker.dmg - cover + Math.floor(rnd() * 3) - 1);
+  defender.hp = Math.max(0, defender.hp - dmg);
+  attacker.acted = true;
+  logLine(`${attacker.name} hits ${defender.name} for ${dmg}${cover ? ' (cover)' : ''}` +
+          (defender.hp === 0 ? ` — ${defender.name} falls!` : ` (${defender.hp} HP left)`));
+  checkEnd();
+}
+
+function enemyTurn() {
+  if (state.over) return;
+  setStatus('Enemy turn…');
+  for (const e of alive('enemy')) {
+    if (state.over) break;
+    const targets = alive('player');
+    if (!targets.length) break;
+    let target = targets.reduce((a, b) => dist(e, a) <= dist(e, b) ? a : b);
+    if (dist(e, target) > effRange(e)) {
+      const reach = computeReachable(e);
+      let best = [e.x, e.y], bestScore = dist(e, target);
+      for (const key of reach.keys()) {
+        const [x, y] = key.split(',').map(Number);
+        const score = Math.abs(x - target.x) + Math.abs(y - target.y);
+        if (score < bestScore) { bestScore = score; best = [x, y]; }
+      }
+      e.x = best[0]; e.y = best[1]; e.moved = true;
+    }
+    target = alive('player').reduce((a, b) => dist(e, a) <= dist(e, b) ? a : b, target);
+    if (target && dist(e, target) <= effRange(e)) attack(e, target);
+  }
+  state.turn++;
+  for (const u of state.units) { u.moved = false; u.acted = false; }
+  select(null);
+  if (!state.over) setStatus(`Turn ${state.turn} — your move, commander.`);
+  draw();
+}
+
+cv.addEventListener('click', ev => {
+  if (state.over) return;
+  const r = cv.getBoundingClientRect();
+  const x = Math.floor((ev.clientX - r.left - OX) / TILE);
+  const y = Math.floor((ev.clientY - r.top - OY) / TILE);
+  if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return;
+  const clicked = unitAt(x, y);
+  const sel = state.selected;
+  if (sel && clicked && clicked.side === 'enemy' && !sel.acted && dist(sel, clicked) <= effRange(sel)) {
+    attack(sel, clicked);
+    select(sel); draw();
+    return;
+  }
+  if (clicked && clicked.side === 'player') { select(clicked); return; }
+  if (sel && !sel.moved && state.reachable.has(x + ',' + y)) {
+    sel.x = x; sel.y = y; sel.moved = true;
+    logLine(`${sel.name} advances to ${String.fromCharCode(65 + x)}${y + 1}.`);
+    select(sel); draw();
+  }
+});
+document.getElementById('endturn').addEventListener('click', enemyTurn);
+
+// ---------- drawing ----------
+function drawTile(x, y) {
+  const px = OX + x * TILE, py = OY + y * TILE, t = terrainAt(x, y);
+  ctx.fillStyle = (x + y) % 2 ? '#46543f' : '#4e5f45';
+  if (t === 'W') ctx.fillStyle = '#33566e';
+  ctx.fillRect(px, py, TILE, TILE);
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.strokeRect(px + .5, py + .5, TILE - 1, TILE - 1);
+  if (t === 'F') {
+    ctx.fillStyle = '#2e4d2c';
+    for (const [dx, dy] of [[24, 48], [50, 40], [38, 58]]) {
+      ctx.beginPath();
+      ctx.moveTo(px + dx, py + dy - 30); ctx.lineTo(px + dx - 13, py + dy); ctx.lineTo(px + dx + 13, py + dy);
+      ctx.closePath(); ctx.fill();
+    }
+  } else if (t === 'H') {
+    ctx.fillStyle = '#8a7a5c';
+    ctx.beginPath();
+    ctx.moveTo(px + 14, py + 58); ctx.lineTo(px + 38, py + 22); ctx.lineTo(px + 62, py + 58);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e8e0cc';
+    ctx.beginPath();
+    ctx.moveTo(px + 31, py + 33); ctx.lineTo(px + 38, py + 22); ctx.lineTo(px + 45, py + 33);
+    ctx.closePath(); ctx.fill();
+  } else if (t === 'W') {
+    ctx.strokeStyle = 'rgba(190,225,245,.6)'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px + 10, py + 30); ctx.quadraticCurveTo(px + 38, py + 20, px + 66, py + 30);
+    ctx.moveTo(px + 10, py + 50); ctx.quadraticCurveTo(px + 38, py + 40, px + 66, py + 50);
+    ctx.stroke();
+  }
+}
+function drawUnit(u) {
+  const cx = OX + u.x * TILE + TILE / 2, cy = OY + u.y * TILE + TILE / 2;
+  const spent = u.side === 'player' && u.moved && u.acted;
+  ctx.beginPath(); ctx.arc(cx, cy, 27, 0, 6.29);
+  ctx.fillStyle = u.side === 'player' ? (spent ? '#7a5a44' : '#e07b39') : '#7d4a8a';
+  ctx.fill();
+  ctx.lineWidth = state.selected === u ? 4 : 2;
+  ctx.strokeStyle = state.selected === u ? '#ffe27a' : 'rgba(0,0,0,.45)';
+  ctx.stroke();
+  ctx.fillStyle = '#fff6e8'; ctx.font = '30px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText(u.glyph, cx, cy + 4);
+  ctx.font = 'bold 11px Georgia';
+  ctx.fillText(u.name, cx, cy + 22);
+  // HP bar
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(cx - 24, cy - 36, 48, 6);
+  ctx.fillStyle = u.hp / u.maxHp > 0.35 ? '#8fd66d' : '#e84f3d';
+  ctx.fillRect(cx - 24, cy - 36, 48 * u.hp / u.maxHp, 6);
+  ctx.textAlign = 'left';
+}
+function drawTurnStrip() {
+  ctx.fillStyle = '#2e2438'; ctx.fillRect(0, 0, 920, 60);
+  ctx.fillStyle = '#ffb36b'; ctx.font = 'bold 17px Georgia';
+  ctx.fillText('Turn ' + state.turn, 18, 37);
+  const order = state.units.filter(u => u.hp > 0).sort((a, b) => b.init - a.init);
+  order.forEach((u, i) => {
+    const x = 128 + i * 84;
+    ctx.beginPath(); ctx.arc(x + 18, 30, 17, 0, 6.29);
+    ctx.fillStyle = u.side === 'player' ? '#e07b39' : '#7d4a8a'; ctx.fill();
+    if (state.selected === u) { ctx.lineWidth = 3; ctx.strokeStyle = '#ffe27a'; ctx.stroke(); }
+    ctx.fillStyle = '#fff6e8'; ctx.font = '19px Georgia'; ctx.textAlign = 'center';
+    ctx.fillText(u.glyph, x + 18, 37);
+    ctx.font = '11px Georgia'; ctx.fillText(u.name, x + 18, 56);
+    ctx.textAlign = 'left';
+  });
+}
+function draw() {
+  ctx.fillStyle = '#241c2e'; ctx.fillRect(0, 0, 920, 640);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) drawTile(x, y);
+  // movement highlights
+  if (state.selected && !state.selected.moved) {
+    ctx.fillStyle = 'rgba(255,226,122,.34)';
+    for (const key of state.reachable.keys()) {
+      const [x, y] = key.split(',').map(Number);
+      ctx.fillRect(OX + x * TILE + 3, OY + y * TILE + 3, TILE - 6, TILE - 6);
+    }
+  }
+  // attackable enemies ringed red
+  if (state.selected && !state.selected.acted) {
+    for (const e of alive('enemy')) {
+      if (dist(state.selected, e) <= effRange(state.selected)) {
+        ctx.strokeStyle = '#ff5a4d'; ctx.lineWidth = 4;
+        ctx.strokeRect(OX + e.x * TILE + 4, OY + e.y * TILE + 4, TILE - 8, TILE - 8);
+      }
+    }
+  }
+  for (const u of state.units) if (u.hp > 0) drawUnit(u);
+  drawTurnStrip();
+  if (state.over) {
+    ctx.fillStyle = 'rgba(20,14,28,.72)'; ctx.fillRect(0, 60, 920, 580);
+    ctx.fillStyle = state.over === 'win' ? '#ffd98a' : '#ff8a7a';
+    ctx.font = 'bold 64px Georgia'; ctx.textAlign = 'center';
+    ctx.fillText(state.over === 'win' ? 'VICTORY' : 'DEFEAT', 460, 330);
+    ctx.fillStyle = '#f0e6d8'; ctx.font = '21px Georgia';
+    ctx.fillText(state.over === 'win'
+      ? `The ember company holds the grid in ${state.turn} turns.`
+      : 'The last ember gutters out. Regroup and try again.', 460, 372);
+    ctx.textAlign = 'left';
+  }
+}
+
+// deterministic screenshot states
+if (shot === 'play') {
+  select(state.units[3]); // Scout selected, movement lit
+  logLine('Scout is ready to move.');
+} else if (shot === 'battle') {
+  const byName = n => state.units.find(u => u.name === n);
+  Object.assign(byName('Knight'), { x: 5, y: 5, hp: 17 });
+  Object.assign(byName('Archer'), { x: 4, y: 3, hp: 17 });
+  Object.assign(byName('Mage'),   { x: 3, y: 2, hp: 9 });
+  Object.assign(byName('Scout'),  { x: 5, y: 7, hp: 19 });
+  Object.assign(byName('Brute'),  { x: 7, y: 4, hp: 18 });
+  Object.assign(byName('Hexer'),  { x: 9, y: 2, hp: 16 });
+  Object.assign(byName('Raider'), { x: 7, y: 6, hp: 11 });
+  state.turn = 3;
+  logLine('Raider hits Knight for 8 (18 HP left)');
+  logLine('Mage hits Brute for 12 (18 HP left)');
+  logLine('Archer hits Raider for 9 (11 HP left)');
+  select(byName('Archer'));
+  setStatus('Turn 3 — Archer has targets in range.');
+} else if (shot === 'win') {
+  for (const e of alive('enemy')) e.hp = 0;
+  Object.assign(state.units[0], { x: 7, y: 4, hp: 14 });
+  Object.assign(state.units[3], { x: 8, y: 6, hp: 19 });
+  state.turn = 6; state.over = 'win';
+  logLine('Knight hits Ogre for 10 — Ogre falls!');
+  setStatus('Victory! The ember holds.');
+} else {
+  logLine('The ember company takes the field.');
+}
+refreshInfo();
 draw();
-</script></body></html>
+</script>
+</body>
+</html>
